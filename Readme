@@ -1,0 +1,209 @@
+# 💳 Fintech Payment Systems Research
+### Stripe vs Razorpay vs UPI — End-to-End Transaction Flow & Analysis
+
+---
+
+## 📌 Overview
+
+This repository documents a self-driven research project analyzing three major payment systems used in India and globally — **Stripe**, **Razorpay**, and **UPI**. The goal was to understand how digital payments work end-to-end, identify user pain points, and propose better resolution flows — from a product and operations perspective.
+
+> **Why this research?**  
+> Millions of transactions fail every day due to poor error handling, unclear user messaging, and lack of fallback flows. This research explores those gaps and suggests improvements from a user-first standpoint.
+
+---
+
+## 🔍 What's Covered
+
+- End-to-end transaction flow for each payment system
+- Comparison of error handling and failure scenarios
+- User experience (UX) friction points identified
+- Proposed resolution flows for common failure cases
+- Key differences: international vs domestic payment processing
+
+---
+
+## 🏗️ Transaction Flow Analysis
+
+### 1. 💠 Stripe — International Payment Flow
+
+```
+User Initiates Payment
+        ↓
+Stripe.js collects card details (client-side, tokenized)
+        ↓
+Token sent to Merchant Backend
+        ↓
+Merchant calls Stripe API → Payment Intent created
+        ↓
+Stripe contacts Card Network (Visa/Mastercard)
+        ↓
+Card Network contacts Issuing Bank
+        ↓
+Bank approves / declines
+        ↓
+Stripe returns status to Merchant
+        ↓
+User sees Success / Failure screen
+```
+
+**Key Observations:**
+- Card data never touches merchant server (PCI DSS compliant)
+- Strong 3D Secure (3DS2) authentication layer
+- Webhook-based event system for async updates
+- Best suited for: SaaS, global e-commerce, subscription billing
+
+---
+
+### 2. 🟦 Razorpay — India-Focused Payment Flow
+
+```
+User Initiates Payment
+        ↓
+Razorpay Checkout opens (hosted or custom)
+        ↓
+User selects method: Card / UPI / Netbanking / Wallet
+        ↓
+Razorpay processes via respective gateway
+        ↓
+Bank / UPI handle authentication (OTP / UPI PIN)
+        ↓
+Razorpay confirms with merchant via webhook
+        ↓
+User redirected to success / failure page
+```
+
+**Key Observations:**
+- Supports 100+ payment methods in one integration
+- Auto-retry logic for failed payments (increases success rate)
+- Smart routing: picks fastest available bank gateway
+- Best suited for: Indian startups, D2C brands, marketplaces
+
+---
+
+### 3. 🟢 UPI — Peer-to-Peer & Merchant Flow
+
+```
+User opens UPI App (GPay / PhonePe / Paytm)
+        ↓
+Enters UPI ID or scans QR code
+        ↓
+NPCI routes request to Payer's Bank
+        ↓
+Payer authenticates via UPI PIN
+        ↓
+NPCI sends request to Payee's Bank
+        ↓
+Funds transferred in real-time (IMPS backbone)
+        ↓
+Both parties receive confirmation
+```
+
+**Key Observations:**
+- Zero transaction fee for users (MDR removed since 2020)
+- Real-time settlement (under 10 seconds typically)
+- Works 24x7 including bank holidays
+- Best suited for: P2P transfers, small merchants, offline payments
+
+---
+
+## ⚠️ Error Handling & Failure Scenarios
+
+| Failure Type | Stripe Response | Razorpay Response | UPI Response |
+|---|---|---|---|
+| Insufficient Funds | `card_declined` error code + clear message | Failure screen with retry option | "Transaction failed" — limited detail |
+| Wrong OTP / PIN | 3DS authentication failure, user redirected | OTP retry allowed (3 attempts) | UPI PIN locked after 3 wrong attempts |
+| Bank Server Down | Automatic retry + webhook notification | Smart routing to alternate gateway | Transaction pending — auto-reversed in 30 min |
+| Timeout | Payment Intent expires, webhook fires | Auto-refund initiated if debited | NPCI handles reversal within T+1 |
+| Duplicate Transaction | Idempotency key prevents duplicate charge | Order ID check prevents duplicate | UPI ref ID ensures uniqueness |
+
+---
+
+## 😣 User Experience Friction Points Identified
+
+### Problem 1 — Vague Error Messages
+**Observation:** UPI and some Razorpay flows show generic "Transaction Failed" without telling users WHY.
+
+**Impact:** Users retry unnecessarily, contact support, or abandon the purchase — leading to revenue loss and high support ticket volume.
+
+**Proposed Fix:**
+```
+❌ Current:  "Transaction Failed. Please try again."
+
+✅ Better:   "Payment declined by your bank due to 
+             insufficient balance. Please check your 
+             account or try a different payment method."
+```
+
+---
+
+### Problem 2 — No Guided Recovery Flow
+**Observation:** When a payment fails, most systems drop users back to the checkout page with no guidance.
+
+**Proposed Recovery Flow:**
+```
+Payment Fails
+      ↓
+Show specific reason (if available)
+      ↓
+Offer 2-3 alternative payment methods
+      ↓
+If user retries and fails again → Show "Need Help?" CTA
+      ↓
+Link to support / FAQ for that specific error
+```
+
+---
+
+### Problem 3 — Refund Transparency
+**Observation:** Users are rarely told when exactly their refund will arrive after a failed transaction.
+
+**Proposed Fix:** Show refund timeline at the moment of failure:
+```
+"Your ₹499 will be refunded to your account 
+ within 3-5 business days as per your bank policy."
+```
+
+---
+
+## 📊 Comparison Summary
+
+| Feature | Stripe | Razorpay | UPI |
+|---|---|---|---|
+| Best For | Global / SaaS | India SMBs | P2P / Small Merchants |
+| Transaction Fee | 2.9% + 30¢ | 2% (cards) | 0% (users) |
+| Settlement Time | 2-7 business days | T+1 or T+2 | Real-time |
+| Payment Methods | Cards, Wallets | 100+ (incl. UPI) | UPI only |
+| International | ✅ 135+ countries | ✅ Limited | ❌ India only |
+| Developer Docs | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐⭐⭐ |
+| Error Transparency | High | Medium | Low |
+| Refund Flow | Automated | Semi-automated | Auto-reversal |
+
+---
+
+## 💡 Key Takeaways
+
+1. **User communication during failure is the biggest gap** across all three systems — especially UPI.
+2. **Stripe leads in developer experience** and error transparency, making it easiest to build reliable payment flows.
+3. **Razorpay's smart routing** is a strong operational advantage for Indian businesses — reduces failure rate significantly.
+4. **UPI's zero-fee model** is great for users but creates challenges in building sustainable merchant infrastructure.
+5. From an **operations perspective**, having clear escalation paths, refund timelines, and error codes makes support resolution faster and improves user satisfaction.
+
+---
+
+## 🛠️ Research Methodology
+
+- Studied official documentation: [Stripe Docs](https://stripe.com/docs), [Razorpay Docs](https://razorpay.com/docs), [NPCI UPI](https://www.npci.org.in/what-we-do/upi/product-overview)
+- Analyzed real transaction failure scenarios from community forums and developer discussions
+- Mapped end-to-end flows using sequence diagram thinking
+- Identified friction points from a user and operations support perspective
+
+---
+
+## 👩‍💻 About This Research
+
+This project was created as part of self-driven learning to understand fintech infrastructure — specifically how payment systems handle transactions, failures, and user communication at scale. The analysis is focused on operational and user experience aspects rather than pure technical implementation.
+
+---
+
+*Research by Mansi Agarwal | B.Tech CSE, Graphic Era University*  
+*Connect: [LinkedIn](https://www.linkedin.com/in/mansi-agarwal-556a2b213/) | [Portfolio](https://mansiagarwal.vercel.app/)*
